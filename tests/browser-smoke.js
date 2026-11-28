@@ -169,32 +169,95 @@ async function autoAndTurbo(browser) {
       await press(page, "auto");
     }
 
+    assert.ok(await page.locator("#turbo").isDisabled());
+    await page.locator("#wood").evaluate((button) => {
+      const needed = 96 - Number(document.querySelector("#merit").textContent);
+      for (let index = 0; index < needed; index++) button.click();
+    });
+    assert.ok(await page.locator("#turbo").isEnabled());
     const start = await count(page);
     await press(page, "turbo");
-    await page.clock.runFor(5_000);
-    assert.equal(await count(page), start + 100);
-    assert.match(await page.locator("#milestone").textContent(), /功德 100/);
-    await press(page, "auto");
-    await page.clock.runFor(799);
-    assert.equal(await count(page), start + 100);
+    await page.clock.runFor(2_999);
+    assert.equal(await count(page), start + 59);
     await page.clock.runFor(1);
-    assert.equal(await count(page), start + 101);
+    assert.equal(await count(page), start + 60);
     assert.equal(await page.locator("#turbo").getAttribute("aria-pressed"), "false");
+    assert.ok(await page.locator("#turbo").isDisabled());
+    assert.equal(await page.locator(".machine").getAttribute("data-look"), "jade");
+    await press(page, "auto");
 
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await page.clock.runFor(5_000);
-    assert.equal(await count(page), start + 101);
+    assert.equal(await count(page), start + 60);
     assert.equal(await page.locator(".machine").getAttribute("data-mode"), "manual");
     await page.reload();
-    assert.equal(await count(page), start + 101);
+    assert.equal(await count(page), start + 60);
     assert.deepEqual(errors, []);
-    console.log("650 ms default, 400 and 800 ms learned beats, 100 turbo hits, switch, milestone and background pause passed");
+    console.log("650 ms default, 400 and 800 ms learned beats, charged 60-hit burst, jade unlock and background pause passed");
   } finally {
     await page.close();
   }
+}
+
+async function idlePacing(browser) {
+  const epoch = Date.parse("2026-01-01T00:00:00.000Z");
+  for (const absence of [false, true]) {
+    const page = await browser.newPage({ ...devices["iPhone 13"], defaultBrowserType: "chromium" });
+    try {
+      const errors = watchErrors(page);
+      await page.clock.install({ time: new Date(epoch) });
+      await page.clock.pauseAt(new Date(epoch + 10_000));
+      await page.goto(baseURL);
+      assert.equal(await page.locator("#offline-report").isVisible(), false);
+      for (const id of ["balance", "next-label", "next-gap", "auto", "turbo"]) {
+        const box = await page.locator(`#${id}`).boundingBox();
+        assert.ok(box && box.y + box.height <= page.viewportSize().height, `${id} is in the first viewport`);
+      }
+      await press(page, "auto");
+      await page.clock.runFor(7_800);
+      assert.equal(await count(page), 12);
+      assert.equal(await page.locator(".machine").getAttribute("data-look"), "glow");
+      await page.clock.runFor(15_600);
+      assert.equal(await count(page), 36);
+      assert.equal(await page.locator(".ceremony strong").textContent(), "开光");
+      await page.clock.runFor(250);
+      await screenshot(page, "idle-blessing");
+      await press(page, "first-lamp");
+      assert.equal(await count(page), 36);
+      assert.equal(await page.locator("#balance").textContent(), "0");
+      assert.match(await page.locator("#idle-rate").textContent(), /每秒 \+1/);
+      if (absence) {
+        await page.evaluate(() => {
+          Object.defineProperty(document, "hidden", { configurable: true, value: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.clock.fastForward(600_000);
+        await page.evaluate(() => {
+          delete document.hidden;
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        assert.equal(await count(page), 636);
+        assert.match(await page.locator("#offline-title").textContent(), /\+600/);
+        assert.ok(await page.locator("#offline-report").isVisible());
+        await screenshot(page, "idle-return");
+        await page.reload();
+        assert.equal(await count(page), 636);
+        assert.equal(await page.locator("#offline-report").isVisible(), false);
+      } else {
+        await page.clock.runFor(33_150);
+        assert.equal(await count(page), 120);
+      }
+      assert.equal(await page.locator(".machine").getAttribute("data-look"), "jade");
+      if (!absence) await screenshot(page, "idle-jade");
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("Fresh mobile saves: 12 at 7.8s, 36 at 23.4s, immediate lamp 36/0, jade, and 600 offline once passed");
 }
 
 async function wakeLockLifecycle(browser) {
@@ -219,6 +282,9 @@ async function wakeLockLifecycle(browser) {
         },
       });
       window.wakeRequests = requests;
+      localStorage.setItem("ai-muyu:progress:v1", JSON.stringify({
+        version: 2, count: 96, balance: 96, charge: 60, at: Date.now(),
+      }));
     });
     await page.goto(baseURL);
     assert.equal(await page.evaluate(() => window.wakeRequests.length), 0);
@@ -242,7 +308,8 @@ async function wakeLockLifecycle(browser) {
     await page.getByText("系统可能会自动锁屏", { exact: true }).waitFor();
     assert.equal(await page.locator("#auto").getAttribute("aria-pressed"), "true");
 
-    await press(page, "turbo");
+    await press(page, "auto");
+    await press(page, "auto");
     await page.evaluate(() => window.wakeRequests[3].grant());
     await page.getByText("保持亮屏已开启", { exact: true }).waitFor();
     await page.evaluate(() => {
@@ -250,7 +317,7 @@ async function wakeLockLifecycle(browser) {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     assert.ok(await page.evaluate(() => window.wakeRequests[3].lock.released));
-    assert.equal(await page.locator("#turbo").getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator("#auto").getAttribute("aria-pressed"), "false");
     assert.equal(await page.locator("#wake-status").textContent(), "");
     assert.deepEqual(errors, []);
     console.log("Wake lock reuse, fast stop, denial fallback and background release passed");
@@ -319,6 +386,7 @@ try {
   browsers.push(safariEngine);
   await desktop(chrome);
   await autoAndTurbo(chrome);
+  await idlePacing(chrome);
   await wakeLockLifecycle(chrome);
   await iphone(safariEngine);
   console.log(`Verified ${baseURL}`);

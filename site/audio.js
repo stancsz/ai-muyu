@@ -54,12 +54,12 @@ export function createWoodAudio(initiallyMuted) {
     context.resume().catch(() => {}).finally(() => { resumePending = false; });
   }
 
-  function play(turbo) {
+  function play(turbo, pitch = 1) {
     if (muted || !context || (context.state !== "running" && !resumePending)) return;
     const voice = context.createBufferSource();
     const volume = context.createGain();
     voice.buffer = impulse;
-    voice.playbackRate.value = 0.96 + Math.random() * 0.08;
+    voice.playbackRate.value = pitch * (0.96 + Math.random() * 0.08);
     volume.gain.value = turbo ? 0.23 : 0.85;
     voice.connect(volume).connect(master);
     voice.onended = () => {
@@ -69,11 +69,28 @@ export function createWoodAudio(initiallyMuted) {
     voice.start();
   }
 
+  function chime() {
+    if (muted || context?.state !== "running") return;
+    for (const [index, frequency] of [660, 880, 1_110].entries()) {
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      const start = context.currentTime + index * 0.08;
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0, start);
+      volume.gain.linearRampToValueAtTime(0.09, start + 0.03);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.31);
+      tone.connect(volume).connect(master);
+      tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+      tone.start(start);
+      tone.stop(start + 0.32);
+    }
+  }
+
   function setMuted(value) {
     muted = value;
     if (master) master.gain.setTargetAtTime(value ? 0 : 0.48, context.currentTime, 0.008);
     if (!value) unlock();
   }
 
-  return { unlock, play, setMuted };
+  return { unlock, play, chime, setMuted };
 }

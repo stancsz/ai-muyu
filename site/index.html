@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./app.webmanifest">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./idle.css">
   <title>一敲就灵 · AI 木鱼</title>
   <script type="module" src="./app.js"></script>
 </head>
@@ -33,13 +34,15 @@
     <main>
       <div class="intro">
         <h1>一敲就灵<span aria-hidden="true">。</span></h1>
-        <p>手敲一段节奏，让 AI 接着敲。</p>
+        <p>敲出灵光，点一盏替你攒功德的灯。</p>
       </div>
 
-      <section class="machine" aria-label="木鱼功德机" data-mode="manual">
+      <section class="machine" aria-label="木鱼功德机" data-mode="manual" data-look="wood">
         <div class="stage">
           <p class="stage-status" id="mode-status" role="status">手动模式</p>
+          <p class="stage-rank" id="stage-rank">素木</p>
           <div class="rings" aria-hidden="true"></div>
+          <div class="aura" aria-hidden="true"></div>
           <div class="hit-zone">
             <button class="wood-button" id="wood" type="button" aria-describedby="wood-hint">
               <img class="wood-image" src="./assets/wooden-fish.webp" width="768" height="768"
@@ -48,13 +51,22 @@
             <div class="effects" id="effects" aria-hidden="true"></div>
           </div>
           <p class="wood-hint" id="wood-hint">点木鱼<span class="key-hint">，或按 <kbd>空格</kbd></span></p>
+          <p class="milestone" id="milestone" role="status" aria-atomic="true"></p>
         </div>
 
         <div class="panel">
           <div class="display">
             <p id="merit-label">累计功德</p>
+            <p class="balance">可用 <b id="balance">0</b></p>
             <output id="merit" aria-labelledby="merit-label" aria-live="off">00000</output>
-            <span class="display-light" aria-hidden="true"></span>
+          </div>
+          <div class="next-reward">
+            <div class="next-reward-line">
+              <strong id="next-label">下一阶 · 初照</strong>
+              <span id="next-gap">还差 12</span>
+            </div>
+            <progress id="next-progress" aria-label="下一阶进度" value="0" max="12"></progress>
+            <button class="first-lamp" id="first-lamp" type="button" hidden>点亮余音灯 · 36 功德</button>
           </div>
           <div class="modes">
             <button id="auto" class="mode-button auto-button" type="button" aria-pressed="false" aria-describedby="auto-detail">
@@ -62,9 +74,9 @@
               <span class="mode-copy"><strong>AI 接着敲</strong><small id="auto-detail">学你手敲的节奏</small></span>
               <span class="mode-direction" aria-hidden="true"></span>
             </button>
-            <button id="turbo" class="mode-button turbo-button" type="button" aria-pressed="false" aria-describedby="turbo-detail">
+            <button id="turbo" class="mode-button turbo-button" type="button" aria-pressed="false" aria-describedby="turbo-detail" disabled>
               <span class="mode-icon bolt-icon" aria-hidden="true"></span>
-              <span class="mode-copy"><strong>超速敲</strong><small id="turbo-detail">每秒 20 敲</small></span>
+              <span class="mode-copy"><strong>超速敲</strong><small id="turbo-detail">开光后蓄能</small></span>
               <span class="mode-direction" aria-hidden="true"></span>
             </button>
           </div>
@@ -74,7 +86,35 @@
           </div>
         </div>
       </section>
-      <p class="milestone" id="milestone" role="status" aria-atomic="true"></p>
+      <aside class="offline-report" id="offline-report" hidden>
+        <div><strong id="offline-title">离线收益</strong><p>余音灯在你离开时继续攒功德。</p></div>
+        <button id="dismiss-offline" type="button">收起</button>
+      </aside>
+      <section class="workshop" aria-labelledby="workshop-title">
+        <div class="section-heading">
+          <h2 id="workshop-title">养成</h2>
+          <p id="idle-rate">每秒 +0 功德</p>
+        </div>
+        <div class="upgrade-grid">
+          <article class="upgrade-card">
+            <div class="upgrade-icon lamp-icon" aria-hidden="true"></div>
+            <div class="upgrade-copy"><h3>余音灯</h3><p id="lamp-detail">开光解锁，离开时也能攒功德。</p></div>
+            <button id="buy-lamp" class="upgrade-buy" type="button" disabled>累计 36 解锁</button>
+          </article>
+          <article class="upgrade-card">
+            <div class="upgrade-icon bell-icon" aria-hidden="true"></div>
+            <div class="upgrade-copy"><h3>回响铃</h3><p id="bell-detail">青玉解锁，普通敲击可叠加奖励。</p></div>
+            <button id="buy-bell" class="upgrade-buy" type="button" disabled>累计 120 解锁</button>
+          </article>
+        </div>
+      </section>
+      <section class="book" aria-labelledby="book-title">
+        <div class="section-heading">
+          <h2 id="book-title">功德册</h2>
+          <p>点选已解锁的外观</p>
+        </div>
+        <div class="look-grid" id="looks"></div>
+      </section>
     </main>
 
     <footer class="footer">

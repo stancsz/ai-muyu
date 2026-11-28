@@ -271,9 +271,9 @@ kbd { padding: 2px 5px; border: 1px solid #f7bb7867; border-radius: 4px; font: i
 .wake-status:empty { display: none; }
 
 .milestone {
-  position: fixed;
+  position: absolute;
   z-index: 3;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: 52px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 32px);

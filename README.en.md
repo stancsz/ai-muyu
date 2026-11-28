@@ -2,11 +2,12 @@
 
 [简体中文](README.md) · [Play](https://stancsz.github.io/ai-muyu/)
 
-Need a breather? Tap the wooden fish for a hollow knock and **功德 +1**. Tap four times and let the game pick up your tempo, or switch on turbo for 20 knocks a second.
+Need a breather? Tap the wooden fish for a hollow knock and **功德 +1**. It begins to glow at 12 merit and lights up with a golden seal at 36. Spend available merit on an Echo Lamp, which keeps earning while you are away.
 
 - **Manual**. Click or tap the fish, or press Space.
 - **Auto**. Select 「AI 接着敲」 to use the tempo from your recent taps. The game has a default tempo for a fresh session.
-- **Turbo**. Select 「超速敲」 for 20 knocks per second. Press it again to stop.
+- **Turbo**. After the first blessing, charge 60 ordinary knocks for a three-second burst at 20 knocks per second.
+- **Upgrades**. Choose a look from the merit book, improve passive income with the Echo Lamp, or add knock bonuses with the Echo Bell.
 - **iPhone**. Select 「安装到主屏幕」 for the steps in Safari’s Share menu.
 
 Auto and turbo request to keep the screen on while the page is visible. Stopping or leaving the page releases the request. Home Screen web apps support this on iOS 18.4 and later. If your phone still locks, adjust the time under Settings → Display & Brightness → Auto-Lock. [Apple Auto-Lock guide](https://support.apple.com/guide/iphone/iph7117338a8/ios) · [WebKit Home Screen support](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/)
@@ -24,3 +25,9 @@ Open `http://localhost:8000/` and tap the fish to see `00001`. Node.js 22 or new
 ## Feedback
 
 Report problems in [GitHub Issues](https://github.com/stancsz/ai-muyu/issues). Include your browser, steps to reproduce, and the expected and observed results. Remove personal information before posting.
+
+## Android preview
+
+With JDK 17, Android SDK 36, and Build Tools 35.0.0 installed, run `android\gradlew.bat -p android :app:assembleDebug` from the project root. The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Use Android 8 or newer with an up-to-date Android System WebView. Install and open 「一敲就灵（试玩）」. The first tap should show `00001`, including in airplane mode.
+
+For Play Console, use Android Studio’s Generate Signed Bundle / APK command to produce a signed AAB under the production application ID. [Idle progression design in Chinese](docs/plans/idle-progression.md) · [Android and Steam release plan in Chinese](docs/plans/android-steam-release.md)
