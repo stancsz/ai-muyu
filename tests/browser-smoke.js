@@ -378,6 +378,41 @@ async function iphone(browser) {
   }
 }
 
+async function compactIphone(browser) {
+  const page = await browser.newPage({
+    ...devices["iPhone 13"],
+    viewport: { width: 320, height: 568 },
+    reducedMotion: "reduce",
+  });
+  try {
+    const errors = watchErrors(page);
+    const withinViewport = (selector) => page.locator(selector).evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    });
+    await page.goto(baseURL);
+    for (const selector of ["#balance", "#next-label", "#next-gap", "#auto", "#turbo"]) {
+      assert.ok(await withinViewport(selector), `${selector} fits the compact viewport on arrival`);
+    }
+    await page.locator("#wood").evaluate((button) => {
+      for (let tap = 0; tap < 36; tap++) button.click();
+    });
+    assert.equal(await count(page), 36);
+    assert.ok(await withinViewport("#first-lamp"));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const seal = page.locator(".ceremony strong");
+    assert.equal(await seal.textContent(), "开光");
+    assert.equal(await seal.evaluate((stamp) => getComputedStyle(stamp).animationName), "none");
+    assert.equal(await page.locator(".ceremony i").count(), 0);
+    await page.locator("#first-lamp").tap();
+    assert.equal(await page.locator("#balance").textContent(), "0");
+    assert.deepEqual(errors, []);
+    console.log("320×568 WebKit fits the controls and first lamp, and honors reduced motion");
+  } finally {
+    await page.close();
+  }
+}
+
 const browsers = [];
 try {
   const chrome = await chromium.launch();
@@ -389,6 +424,7 @@ try {
   await idlePacing(chrome);
   await wakeLockLifecycle(chrome);
   await iphone(safariEngine);
+  await compactIphone(safariEngine);
   console.log(`Verified ${baseURL}`);
 } finally {
   await Promise.all(browsers.map((browser) => browser.close()));

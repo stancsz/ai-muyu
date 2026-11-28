@@ -227,6 +227,12 @@
   .next-reward-line { font-size: 11px; }
   .look-grid { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
 }
+@media (max-width: 374px) and (max-height: 650px) {
+  .intro { padding-block: 17px 13px; }
+  .intro h1 { font-size: 44px; }
+  .intro p { margin-top: 7px; font-size: 13px; }
+  .stage { min-height: 203px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .aura, .aura::before, .ceremony strong, .ceremony::before, .ceremony::after, .ceremony i { animation: none !important; }
   .ceremony::before, .ceremony::after, .ceremony i { display: none; }
