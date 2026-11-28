@@ -2,6 +2,7 @@ import { createWoodAudio } from "./audio.js";
 import { createBeatLoop, createRhythm, DEFAULT_INTERVAL, TURBO_INTERVAL } from "./rhythm.js";
 
 const SAVE_KEY = "ai-muyu:progress:v1";
+const WAKE_UNAVAILABLE = "系统可能会自动锁屏";
 const MILESTONES = new Map([
   [10, "功德 10 · 今日份心平气和已到账。"],
   [100, "功德 100 · 烦恼排队取号，您继续敲。"],
@@ -17,6 +18,7 @@ const auto = document.querySelector("#auto");
 const turbo = document.querySelector("#turbo");
 const modeStatus = document.querySelector("#mode-status");
 const modeNote = document.querySelector("#mode-note");
+const wakeStatus = document.querySelector("#wake-status");
 const sound = document.querySelector("#sound");
 const soundLabel = document.querySelector("#sound-label");
 const milestone = document.querySelector("#milestone");
@@ -45,6 +47,8 @@ let lastSavedAt = -Infinity;
 let lastVisualAt = -Infinity;
 let woodBounce;
 let milestoneTimeout;
+let screenLock;
+let wakeRequestPending = false;
 
 function saveProgress(now = performance.now()) {
   lastSavedAt = now;
@@ -124,6 +128,49 @@ function renderManualNote() {
     : "记住你的节奏了。试试让 AI 接着敲。";
 }
 
+function shouldKeepScreenOn() {
+  return mode !== "manual" && !document.hidden;
+}
+
+function releaseScreenLock(lock) {
+  if (lock && !lock.released) lock.release().catch(() => {});
+}
+
+async function syncScreenLock() {
+  if (!shouldKeepScreenOn()) {
+    const previousLock = screenLock;
+    screenLock = undefined;
+    wakeStatus.textContent = "";
+    releaseScreenLock(previousLock);
+    return;
+  }
+  if (wakeRequestPending || screenLock) return;
+
+  wakeRequestPending = true;
+  try {
+    const lock = await navigator.wakeLock?.request("screen");
+    if (!shouldKeepScreenOn()) {
+      releaseScreenLock(lock);
+      return;
+    }
+    if (!lock || lock.released) {
+      wakeStatus.textContent = WAKE_UNAVAILABLE;
+      return;
+    }
+    screenLock = lock;
+    lock.addEventListener("release", () => {
+      if (screenLock !== lock) return;
+      screenLock = undefined;
+      wakeStatus.textContent = shouldKeepScreenOn() ? WAKE_UNAVAILABLE : "";
+    }, { once: true });
+    wakeStatus.textContent = "保持亮屏已开启";
+  } catch {
+    if (shouldKeepScreenOn()) wakeStatus.textContent = WAKE_UNAVAILABLE;
+  } finally {
+    wakeRequestPending = false;
+  }
+}
+
 function setMode(next) {
   loop.stop();
   mode = next;
@@ -146,6 +193,7 @@ function setMode(next) {
     renderManualNote();
     saveProgress();
   }
+  void syncScreenLock();
 }
 
 function selectMode(next) {

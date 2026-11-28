@@ -197,10 +197,82 @@ async function autoAndTurbo(browser) {
   }
 }
 
+async function wakeLockLifecycle(browser) {
+  const page = await browser.newPage();
+  try {
+    const errors = watchErrors(page);
+    await page.addInitScript(() => {
+      const requests = [];
+      Object.defineProperty(navigator, "wakeLock", {
+        value: {
+          request(type) {
+            return new Promise((resolve, reject) => {
+              const lock = new EventTarget();
+              lock.released = false;
+              lock.release = async () => {
+                lock.released = true;
+                lock.dispatchEvent(new Event("release"));
+              };
+              requests.push({ type, lock, grant: () => resolve(lock), reject });
+            });
+          },
+        },
+      });
+      window.wakeRequests = requests;
+    });
+    await page.goto(baseURL);
+    assert.equal(await page.evaluate(() => window.wakeRequests.length), 0);
+    await press(page, "auto");
+    await press(page, "turbo");
+    assert.deepEqual(await page.evaluate(() => window.wakeRequests.map(({ type }) => type)), ["screen"]);
+    await page.evaluate(() => window.wakeRequests[0].grant());
+    await page.getByText("保持亮屏已开启", { exact: true }).waitFor();
+    await press(page, "turbo");
+    assert.ok(await page.evaluate(() => window.wakeRequests[0].lock.released));
+    assert.equal(await page.locator("#wake-status").textContent(), "");
+
+    await press(page, "auto");
+    await press(page, "auto");
+    await page.evaluate(() => window.wakeRequests[1].grant());
+    await page.waitForFunction(() => window.wakeRequests[1].lock.released);
+    assert.equal(await page.locator("#wake-status").textContent(), "");
+
+    await press(page, "auto");
+    await page.evaluate(() => window.wakeRequests[2].reject(new DOMException("Denied", "NotAllowedError")));
+    await page.getByText("系统可能会自动锁屏", { exact: true }).waitFor();
+    assert.equal(await page.locator("#auto").getAttribute("aria-pressed"), "true");
+
+    await press(page, "turbo");
+    await page.evaluate(() => window.wakeRequests[3].grant());
+    await page.getByText("保持亮屏已开启", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    assert.ok(await page.evaluate(() => window.wakeRequests[3].lock.released));
+    assert.equal(await page.locator("#turbo").getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator("#wake-status").textContent(), "");
+    assert.deepEqual(errors, []);
+    console.log("Wake lock reuse, fast stop, denial fallback and background release passed");
+  } finally {
+    await page.close();
+  }
+}
+
 async function iphone(browser) {
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   try {
     const errors = watchErrors(page);
+    await page.addInitScript(() => {
+      const api = navigator.wakeLock;
+      if (!api) return;
+      const request = api.request.bind(api);
+      api.request = async (type) => {
+        const lock = await request(type);
+        window.wakeSentinel = lock;
+        return lock;
+      };
+    });
     await page.goto(baseURL);
     const install = page.getByRole("button", { name: "安装到主屏幕" });
     assert.ok(await install.isVisible());
@@ -219,12 +291,21 @@ async function iphone(browser) {
     await screenshot(page, "iphone-install");
     await page.getByRole("button", { name: "知道了" }).tap();
     assert.equal(await dialog.isVisible(), false);
+
+    await page.locator("#auto").tap();
+    await page.getByText("保持亮屏已开启", { exact: true }).waitFor({ timeout: 5_000 });
+    assert.ok(await page.evaluate(() => window.wakeSentinel?.type === "screen" && !window.wakeSentinel.released));
+    await page.locator("#auto").tap();
+    await page.waitForFunction(() => window.wakeSentinel.released);
+    assert.equal(await page.locator("#wake-status").textContent(), "");
+    const savedCount = await count(page);
+
     await page.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
     await page.reload();
     assert.equal(await install.isVisible(), false);
-    assert.equal(await count(page), 1);
+    assert.equal(await count(page), savedCount);
     await checkAssets(page, errors);
-    console.log("iPhone WebKit touch, first viewport, installation instructions and standalone detection passed");
+    console.log("iPhone WebKit touch, installation instructions, standalone detection and native screen wake lock passed");
   } finally {
     await page.close();
   }
@@ -238,6 +319,7 @@ try {
   browsers.push(safariEngine);
   await desktop(chrome);
   await autoAndTurbo(chrome);
+  await wakeLockLifecycle(chrome);
   await iphone(safariEngine);
   console.log(`Verified ${baseURL}`);
 } finally {

@@ -267,6 +267,8 @@ kbd { padding: 2px 5px; border: 1px solid #f7bb7867; border-radius: 4px; font: i
 .mode-direction { display: inline-block; width: 0; height: 0; margin-inline: 3px; border: 6px solid transparent; border-right: 0; border-left: 9px solid currentColor; }
 .mode-button[aria-pressed="true"] .mode-direction { width: 10px; height: 10px; border: 0; border-radius: 2px; background: currentColor; }
 .mode-note { min-height: 1.5em; color: #66412f; font-size: 12px; line-height: 1.5; }
+.wake-status { margin-top: 3px; }
+.wake-status:empty { display: none; }
 
 .milestone {
   position: fixed;

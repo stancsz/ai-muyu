@@ -9,6 +9,8 @@ Need a breather? Tap the wooden fish for a hollow knock and **功德 +1**. Tap f
 - **Turbo**. Select 「超速敲」 for 20 knocks per second. Press it again to stop.
 - **iPhone**. Select 「安装到主屏幕」 for the steps in Safari’s Share menu.
 
+Auto and turbo request to keep the screen on while the page is visible. Stopping or leaving the page releases the request. Home Screen web apps support this on iOS 18.4 and later. If your phone still locks, adjust the time under Settings → Display & Brightness → Auto-Lock. [Apple Auto-Lock guide](https://support.apple.com/guide/iphone/iph7117338a8/ios) · [WebKit Home Screen support](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/)
+
 Tempo estimation runs in your browser, which also saves your score and mute preference. The game synthesizes its sound with Web Audio. The wooden fish, mountain background and app icon were generated for this game.
 
 ## Run locally

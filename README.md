@@ -9,6 +9,8 @@
 - 点「超速敲」每秒敲 20 下，再按一次停止。
 - 在 iPhone 上点「安装到主屏幕」，按 Safari 分享菜单里的提示操作。
 
+AI 自动敲和超速敲会在网页显示时请求保持亮屏，停止或离开页面就会释放。iOS 18.4 起支持主屏幕网页 App 的亮屏请求。如果手机仍会锁屏，可以到「设置 → 显示与亮度 → 自动锁定」调整时长。[Apple 自动锁定指南](https://support.apple.com/zh-hans/guide/iphone/iph7117338a8/ios) · [WebKit 主屏幕 App 支持](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/)
+
 节奏在浏览器内计算。功德和静音偏好保存于当前浏览器。木鱼声通过 Web Audio 合成，木鱼、山水背景和安装图标是为本项目生成的图片。
 
 ## 本地运行
