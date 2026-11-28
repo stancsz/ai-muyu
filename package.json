@@ -1,0 +1,13 @@
+{
+  "name": "ai-muyu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/rhythm.test.js",
+    "verify": "node tests/browser-smoke.js"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}

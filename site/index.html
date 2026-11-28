@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5ecdb">
+  <meta name="description" content="敲一下，功德 +1。手敲、AI 跟敲、每秒 20 敲，随时给自己放个小假。">
+  <meta name="apple-mobile-web-app-title" content="一敲就灵">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" href="./assets/fish-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <title>一敲就灵 · AI 木鱼</title>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="AI 木鱼首页">
+        <img src="./assets/fish-192.png" width="36" height="36" alt="">
+        <span>AI 木鱼</span>
+      </a>
+      <div class="top-actions">
+        <button class="top-button" id="install" type="button" hidden>安装到主屏幕</button>
+        <button class="top-button sound-button" id="sound" type="button" aria-label="静音" aria-pressed="false">
+          <span class="sound-icon" aria-hidden="true"><i></i></span>
+          <span id="sound-label">声音开</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <div class="intro">
+        <h1>一敲就灵<span aria-hidden="true">。</span></h1>
+        <p>手敲一段节奏，让 AI 接着敲。</p>
+      </div>
+
+      <section class="machine" aria-label="木鱼功德机" data-mode="manual">
+        <div class="stage">
+          <p class="stage-status" id="mode-status" role="status">手动模式</p>
+          <div class="rings" aria-hidden="true"></div>
+          <div class="hit-zone">
+            <button class="wood-button" id="wood" type="button" aria-describedby="wood-hint">
+              <img class="wood-image" src="./assets/wooden-fish.webp" width="768" height="768"
+                   alt="敲木鱼" fetchpriority="high" draggable="false">
+            </button>
+            <div class="effects" id="effects" aria-hidden="true"></div>
+          </div>
+          <p class="wood-hint" id="wood-hint">点木鱼<span class="key-hint">，或按 <kbd>空格</kbd></span></p>
+        </div>
+
+        <div class="panel">
+          <div class="display">
+            <p id="merit-label">累计功德</p>
+            <output id="merit" aria-labelledby="merit-label" aria-live="off">00000</output>
+            <span class="display-light" aria-hidden="true"></span>
+          </div>
+          <div class="modes">
+            <button id="auto" class="mode-button auto-button" type="button" aria-pressed="false" aria-describedby="auto-detail">
+              <span class="mode-icon rhythm-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span class="mode-copy"><strong>AI 接着敲</strong><small id="auto-detail">学你手敲的节奏</small></span>
+              <span class="mode-direction" aria-hidden="true"></span>
+            </button>
+            <button id="turbo" class="mode-button turbo-button" type="button" aria-pressed="false" aria-describedby="turbo-detail">
+              <span class="mode-icon bolt-icon" aria-hidden="true"></span>
+              <span class="mode-copy"><strong>超速敲</strong><small id="turbo-detail">每秒 20 敲</small></span>
+              <span class="mode-direction" aria-hidden="true"></span>
+            </button>
+          </div>
+          <p class="mode-note" id="mode-note">先手敲四下，AI 就能跟上你的节奏。</p>
+        </div>
+      </section>
+      <p class="milestone" id="milestone" role="status" aria-atomic="true"></p>
+    </main>
+
+    <footer class="footer">
+      <p>功德攒在这台设备上。</p>
+      <a href="https://github.com/stancsz/ai-muyu/issues">反馈</a>
+    </footer>
+  </div>
+
+  <dialog class="install-dialog" id="install-dialog" aria-labelledby="install-title">
+    <form method="dialog">
+      <img src="./assets/apple-touch-icon.png" width="60" height="60" alt="">
+      <h2 id="install-title">安装到主屏幕</h2>
+      <ol>
+        <li>用 Safari 打开本页，点浏览器里的<strong>分享</strong>按钮。</li>
+        <li>往下滑，点<strong>添加到主屏幕</strong>。</li>
+        <li>开启<strong>作为网页 App 打开</strong>（如果有此选项），再点<strong>添加</strong>。</li>
+      </ol>
+      <button type="submit" class="dialog-close" autofocus>知道了</button>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "一敲就灵 · AI 木鱼",
+  "short_name": "一敲就灵",
+  "description": "手敲、AI 跟敲、超速敲。每敲一下，功德 +1。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5ecdb",
+  "theme_color": "#f5ecdb",
+  "icons": [
+    { "src": "./assets/fish-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/fish-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
