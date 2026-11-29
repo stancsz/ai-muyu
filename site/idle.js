@@ -1,6 +1,6 @@
 export const BURST_HITS = 60;
 export const OFFLINE_CAP_MS = 30 * 60 * 1_000;
-export const BELL_INTERVAL = 10;
+export const CLOUD_THRESHOLD = 8_800n;
 
 export const TIERS = [
   { total: 0, id: "wood", name: "素木", note: "木纹本色", pitch: 1 },
@@ -13,21 +13,49 @@ export const TIERS = [
 ];
 
 export const UPGRADES = {
-  lamp: [
-    { total: 36, cost: 36, power: 1 },
-    { total: 120, cost: 240, power: 3 },
-    { total: 720, cost: 1_050, power: 6 },
-    { total: 2_400, cost: 3_900, power: 12 },
-  ],
-  bell: [
-    { total: 120, cost: 90, power: 3 },
-    { total: 720, cost: 360, power: 8 },
-    { total: 2_400, cost: 1_400, power: 20 },
-  ],
+  lamp: { unlock: 36 },
+  bell: { unlock: 120 },
 };
 
-export function tierAt(count) {
-  return TIERS.findLastIndex((tier) => count >= tier.total);
+const BIGINT_ZERO = 0n;
+const BIGINT_ONE = 1n;
+
+function asBigInt(value, fallback = BIGINT_ZERO) {
+  if (typeof value === "bigint") return value >= BIGINT_ZERO ? value : fallback;
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : fallback;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
+  return fallback;
+}
+
+export function tierAt(count, level = BIGINT_ONE) {
+  const score = asBigInt(count) / scaleForLevel(level);
+  return TIERS.findLastIndex((tier) => score >= BigInt(tier.total));
+}
+
+export function scaleForLevel(level) {
+  return 10n ** (asBigInt(level, BIGINT_ONE) - BIGINT_ONE);
+}
+
+export function nextCloudThreshold(level) {
+  return CLOUD_THRESHOLD * scaleForLevel(level);
+}
+
+export function tierThreshold(total, level) {
+  return BigInt(total) * scaleForLevel(level);
+}
+
+export function upgradeOffer(state, key) {
+  const config = UPGRADES[key];
+  if (!config) return undefined;
+  const rank = BigInt(state[key]);
+  const scale = scaleForLevel(state.meritLevel);
+  return {
+    total: BigInt(config.unlock) * scale,
+    cost: 32n * scale * (2n ** rank),
+    rank: state[key] + 1,
+  };
 }
 
 function integer(value, max = Number.MAX_SAFE_INTEGER) {
@@ -35,59 +63,72 @@ function integer(value, max = Number.MAX_SAFE_INTEGER) {
 }
 
 export function restoreProgress(value, now) {
-  const count = integer(value?.count);
-  const maxTier = tierAt(count);
-  const updated = value?.version === 2;
+  const modern = value?.version === 2 || value?.version === 3;
+  const count = asBigInt(value?.count);
+  const meritLevel = value?.version === 3 ? (asBigInt(value.meritLevel, BIGINT_ONE) || BIGINT_ONE) : BIGINT_ONE;
+  const maxTier = tierAt(count, meritLevel);
+  const unlockedLook = modern
+    ? Math.max(maxTier, Math.min(TIERS.length - 1, integer(value.unlockedLook, TIERS.length - 1)))
+    : maxTier;
+  const savedLook = modern && Number.isInteger(value.look) && value.look >= 0 ? integer(value.look, maxTier) : maxTier;
   return {
-    version: 2,
+    version: 3,
     count,
-    balance: updated ? integer(value.balance, count) : count,
+    balance: modern ? asBigInt(value.balance, count) : count,
+    allTime: value?.version === 3 ? asBigInt(value.allTime, count) : count,
+    meritLevel,
     muted: value?.muted === true,
-    lamp: updated ? integer(value.lamp, UPGRADES.lamp.filter(({ total }) => total <= count).length) : 0,
-    bell: updated ? integer(value.bell, UPGRADES.bell.filter(({ total }) => total <= count).length) : 0,
-    bellHits: updated ? integer(value.bellHits, BELL_INTERVAL - 1) : 0,
-    charge: updated && count >= TIERS[2].total ? integer(value.charge, BURST_HITS) : 0,
-    look: updated && Number.isInteger(value.look) && value.look >= 0 && value.look <= maxTier
-      ? value.look : maxTier,
-    at: updated && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : now,
-    carry: updated ? integer(value.carry, 999) : 0,
+    lamp: modern ? integer(value.lamp) : 0,
+    bell: modern ? integer(value.bell) : 0,
+    charge: modern && count >= tierThreshold(TIERS[2].total, meritLevel) ? integer(value.charge, BURST_HITS) : 0,
+    look: savedLook <= unlockedLook ? savedLook : maxTier,
+    unlockedLook,
+    at: modern && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : now,
+    carry: modern ? integer(value.carry, 999) : 0,
   };
 }
 
 function earn(state, amount) {
-  const before = tierAt(state.count);
-  const earned = Math.min(amount, Number.MAX_SAFE_INTEGER - state.count);
-  state.count += earned;
-  state.balance += earned;
-  const after = tierAt(state.count);
-  if (after > before) state.look = after;
-  return earned;
+  const before = tierAt(state.count, state.meritLevel);
+  if (amount <= BIGINT_ZERO) return BIGINT_ZERO;
+  state.count += amount;
+  state.balance += amount;
+  state.allTime += amount;
+  const after = tierAt(state.count, state.meritLevel);
+  if (after > before) {
+    state.unlockedLook = Math.max(state.unlockedLook, after);
+    state.look = after;
+  }
+  return amount;
 }
 
 export function upgradePower(state, key) {
-  return UPGRADES[key][state[key] - 1]?.power ?? 0;
+  if (key === "lamp") return BigInt(state.lamp) * 4n;
+  if (key === "bell") return BigInt(state.bell) * 2n;
+  return BIGINT_ZERO;
+}
+
+export function scaledPower(state, key) {
+  return upgradePower(state, key) * scaleForLevel(state.meritLevel);
 }
 
 export function settleIdle(state, now, limit = OFFLINE_CAP_MS) {
-  if (!Number.isSafeInteger(now) || now <= state.at) return 0;
+  if (!Number.isSafeInteger(now) || now <= state.at) return BIGINT_ZERO;
   const elapsed = Math.min(limit, now - state.at);
   state.at = now;
-  const units = elapsed * upgradePower(state, "lamp") + state.carry;
-  state.carry = units % 1_000;
-  return earn(state, Math.floor(units / 1_000));
+  const units = BigInt(elapsed) * scaledPower(state, "lamp") + BigInt(state.carry);
+  state.carry = Number(units % 1_000n);
+  return earn(state, units / 1_000n);
 }
 
-export function knock(state, turbo = false) {
-  if (!turbo && state.count >= TIERS[2].total) {
+export function knock(state, turbo = false, turboBellPayout = false) {
+  const scale = scaleForLevel(state.meritLevel);
+  if (!turbo && state.count >= tierThreshold(TIERS[2].total, state.meritLevel)) {
     state.charge = Math.min(BURST_HITS, state.charge + 1);
   }
-  let bonus = 0;
-  if (!turbo && state.bell) {
-    state.bellHits = (state.bellHits + 1) % BELL_INTERVAL;
-    if (!state.bellHits) bonus = upgradePower(state, "bell");
-  }
-  earn(state, 1 + bonus);
-  return bonus;
+  const bonus = state.bell && (!turbo || turboBellPayout) ? scaledPower(state, "bell") : BIGINT_ZERO;
+  const earned = earn(state, scale + bonus);
+  return { bonus, earned };
 }
 
 export function spendCharge(state) {
@@ -96,9 +137,26 @@ export function spendCharge(state) {
   return true;
 }
 
+export function canPrestige(state) {
+  return state.count >= nextCloudThreshold(state.meritLevel);
+}
+
+export function prestige(state, now) {
+  if (!canPrestige(state)) return false;
+  state.meritLevel += BIGINT_ONE;
+  state.count = BIGINT_ZERO;
+  state.balance = BIGINT_ZERO;
+  state.lamp = 0;
+  state.bell = 0;
+  state.charge = 0;
+  state.carry = 0;
+  state.at = now;
+  return true;
+}
+
 export function buyUpgrade(state, key, now) {
   settleIdle(state, now);
-  const offer = UPGRADES[key]?.[state[key]];
+  const offer = upgradeOffer(state, key);
   if (!offer || state.count < offer.total || state.balance < offer.cost) return false;
   state.balance -= offer.cost;
   state[key]++;

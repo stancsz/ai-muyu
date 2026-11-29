@@ -231,7 +231,7 @@
   .intro { padding-block: 17px 13px; }
   .intro h1 { font-size: 44px; }
   .intro p { margin-top: 7px; font-size: 13px; }
-  .stage { min-height: 203px; }
+  .stage { min-height: 193px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .aura, .aura::before, .ceremony strong, .ceremony::before, .ceremony::after, .ceremony i { animation: none !important; }

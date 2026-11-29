@@ -39,7 +39,7 @@ async function localSite() {
 const local = process.env.MUYU_BASE_URL ? null : await localSite();
 const baseURL = process.env.MUYU_BASE_URL ?? local.url;
 const resultsDirectory = process.env.MUYU_SCREENSHOTS;
-const count = async (page) => Number(await page.locator("#merit").textContent());
+const count = async (page) => Number((await page.locator("#merit").textContent()).replaceAll(",", ""));
 const press = (page, id) => page.locator(`#${id}`).evaluate((button) => { button.click(); });
 
 async function screenshot(page, name) {
@@ -138,11 +138,26 @@ async function autoAndTurbo(browser) {
   const page = await browser.newPage();
   try {
     const errors = watchErrors(page);
+    await page.addInitScript(() => {
+      let starts = 0;
+      const gains = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      const connect = AudioBufferSourceNode.prototype.connect;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        starts++;
+        return start.apply(this, args);
+      };
+      AudioBufferSourceNode.prototype.connect = function (destination, ...args) {
+        if (destination?.gain) gains.push(destination.gain.value);
+        return connect.call(this, destination, ...args);
+      };
+      window.audioStarts = () => starts;
+      window.audioGains = () => gains;
+    });
     const epoch = new Date("2026-01-01T00:00:00.000Z");
     await page.clock.install({ time: epoch });
     await page.clock.pauseAt(new Date(epoch.getTime() + 10_000));
     await page.goto(baseURL);
-    await press(page, "sound");
 
     await press(page, "auto");
     assert.match(await page.locator("#mode-note").textContent(), /默认节奏.*650/);
@@ -176,14 +191,31 @@ async function autoAndTurbo(browser) {
     });
     assert.ok(await page.locator("#turbo").isEnabled());
     const start = await count(page);
+    const soundsBeforeTurbo = await page.evaluate(() => window.audioStarts());
+    const gainsBeforeTurbo = await page.evaluate(() => window.audioGains().length);
     await press(page, "turbo");
     await page.clock.runFor(2_999);
     assert.equal(await count(page), start + 59);
+    assert.ok(await page.locator(".point").count() > 0, "turbo should keep hit effects visible");
     await page.clock.runFor(1);
     assert.equal(await count(page), start + 60);
+    assert.equal(await page.evaluate(() => window.audioStarts()) - soundsBeforeTurbo, 60,
+      "turbo should sound every hit");
+    const turboGains = await page.evaluate((index) => window.audioGains().slice(index), gainsBeforeTurbo);
+    assert.equal(turboGains.length, 60);
+    assert.ok(turboGains.every((gain) => Math.abs(gain - 0.4) < 1e-6), "turbo sound should use the stronger gain");
     assert.equal(await page.locator("#turbo").getAttribute("aria-pressed"), "false");
     assert.ok(await page.locator("#turbo").isDisabled());
     assert.equal(await page.locator(".machine").getAttribute("data-look"), "jade");
+    await press(page, "auto");
+    const soundsBeforeAuto = await page.evaluate(() => window.audioStarts());
+    await page.clock.runFor(650);
+    assert.equal(await count(page), start + 61, "AI should continue awarding hits after turbo");
+    assert.equal(await page.evaluate(() => window.audioStarts()), soundsBeforeAuto + 1,
+      "AI should keep playing hit audio after turbo");
+    assert.ok(Math.abs((await page.evaluate(() => window.audioGains())).at(-1) - 0.85) < 1e-6,
+      "AI should restore the regular knock gain after turbo");
+    assert.ok(await page.locator(".point").count() > 0, "AI should keep showing hit effects after turbo");
     await press(page, "auto");
 
     await page.evaluate(() => {
@@ -191,12 +223,82 @@ async function autoAndTurbo(browser) {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await page.clock.runFor(5_000);
-    assert.equal(await count(page), start + 60);
+    assert.equal(await count(page), start + 61);
     assert.equal(await page.locator(".machine").getAttribute("data-mode"), "manual");
     await page.reload();
-    assert.equal(await count(page), start + 60);
+    assert.equal(await count(page), start + 61);
     assert.deepEqual(errors, []);
     console.log("650 ms default, 400 and 800 ms learned beats, charged 60-hit burst, jade unlock and background pause passed");
+  } finally {
+    await page.close();
+  }
+}
+
+async function prestigeFlow(browser) {
+  const page = await browser.newPage();
+  try {
+    const errors = watchErrors(page);
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00.000Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:10.000Z"));
+    await page.addInitScript(() => {
+      localStorage.setItem("ai-muyu:progress:v1", JSON.stringify({
+        version: 2, count: 8_800, balance: 8_500, lamp: 4, bell: 3, bellHits: 6,
+        charge: 40, look: 6, muted: false, at: Date.now(), carry: 500,
+      }));
+    });
+    await page.goto(baseURL);
+    assert.ok(await page.locator("#prestige").isVisible());
+    assert.equal(await page.locator("#next-label").textContent(), "下一轮门槛 · 8,800");
+    await page.locator("#prestige").click();
+    await page.getByRole("button", { name: "再等等" }).click();
+    assert.equal(await page.locator("#merit-level").textContent(), "功德等级 1 · 敲击 ×1");
+    const cancelled = await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")));
+    assert.equal(cancelled.count, "8800");
+    assert.equal(cancelled.meritLevel, "1");
+
+    await page.locator("#prestige").click();
+    await page.getByRole("button", { name: "确认重置" }).click();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")));
+    assert.equal(saved.version, 3);
+    assert.equal(saved.meritLevel, "2");
+    assert.equal(saved.count, "0");
+    assert.equal(saved.balance, "0");
+    assert.equal(saved.allTime, "8800");
+    assert.equal(saved.lamp, 0);
+    assert.equal(saved.bell, 0);
+    assert.equal(saved.charge, 0);
+    assert.equal(saved.carry, 0);
+    assert.equal(saved.unlockedLook, 6);
+    assert.equal(saved.look, 6);
+    assert.equal(await page.locator("#merit-level").textContent(), "功德等级 2 · 敲击 ×10");
+    assert.match(await page.locator("#next-gap").textContent(), /云海 88,000/);
+    assert.equal(await page.locator(".machine").getAttribute("data-look"), "cloud");
+    await page.locator('[data-look="jade"]').click();
+    assert.equal(await page.locator(".machine").getAttribute("data-look"), "jade",
+      "previously unlocked looks should remain selectable after resetting the round");
+    await page.locator('[data-look="cloud"]').click();
+
+    await page.locator("#wood").evaluate((button) => {
+      for (let tap = 0; tap < 36; tap++) button.click();
+    });
+    assert.equal(await count(page), 360);
+    assert.ok(await page.locator("#first-lamp").isVisible());
+    await page.locator("#first-lamp").click();
+    assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")).lamp)), 1);
+    await page.clock.runFor(1_000);
+    assert.equal(await count(page), 400, "level 2 lamp should produce forty points per second");
+    assert.equal(await page.locator("#idle-rate").textContent(), "每秒 +40 功德");
+    await page.locator("#wood").evaluate((button) => {
+      for (let tap = 0; tap < 80; tap++) button.click();
+    });
+    assert.equal(await count(page), 1_200);
+    await page.locator("#buy-bell").click();
+    assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")).bell)), 1);
+    await page.locator("#wood").click();
+    assert.equal(await count(page), 1_230, "level 2 bell should add twenty points to a tap");
+    assert.equal(await page.locator(".point").last().textContent(), "功德 +30");
+    assert.deepEqual(errors, []);
+  console.log("Manual prestige cancel/confirm, v2 migration, retained cloud look, reset upgrades, level 2 ×10 and 88,000 target passed");
   } finally {
     await page.close();
   }
@@ -227,8 +329,8 @@ async function idlePacing(browser) {
       await screenshot(page, "idle-blessing");
       await press(page, "first-lamp");
       assert.equal(await count(page), 36);
-      assert.equal(await page.locator("#balance").textContent(), "0");
-      assert.match(await page.locator("#idle-rate").textContent(), /每秒 \+1/);
+      assert.equal(await page.locator("#balance").textContent(), "4");
+      assert.match(await page.locator("#idle-rate").textContent(), /每秒 \+4/);
       if (absence) {
         await page.evaluate(() => {
           Object.defineProperty(document, "hidden", { configurable: true, value: true });
@@ -239,25 +341,25 @@ async function idlePacing(browser) {
           delete document.hidden;
           document.dispatchEvent(new Event("visibilitychange"));
         });
-        assert.equal(await count(page), 636);
-        assert.match(await page.locator("#offline-title").textContent(), /\+600/);
+        assert.equal(await count(page), 2_436);
+        assert.match(await page.locator("#offline-title").textContent(), /\+2,400/);
         assert.ok(await page.locator("#offline-report").isVisible());
         await screenshot(page, "idle-return");
         await page.reload();
-        assert.equal(await count(page), 636);
+        assert.equal(await count(page), 2_436);
         assert.equal(await page.locator("#offline-report").isVisible(), false);
       } else {
         await page.clock.runFor(33_150);
-        assert.equal(await count(page), 120);
+        assert.equal(await count(page), 219);
       }
-      assert.equal(await page.locator(".machine").getAttribute("data-look"), "jade");
+      assert.equal(await page.locator(".machine").getAttribute("data-look"), absence ? "gold" : "jade");
       if (!absence) await screenshot(page, "idle-jade");
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
     }
   }
-  console.log("Fresh mobile saves: 12 at 7.8s, 36 at 23.4s, immediate lamp 36/0, jade, and 600 offline once passed");
+  console.log("Fresh mobile saves: early stages, level 1 lamp 36/4, scaled lamp earnings, and 600 offline seconds once passed");
 }
 
 async function wakeLockLifecycle(browser) {
@@ -405,7 +507,7 @@ async function compactIphone(browser) {
     assert.equal(await seal.evaluate((stamp) => getComputedStyle(stamp).animationName), "none");
     assert.equal(await page.locator(".ceremony i").count(), 0);
     await page.locator("#first-lamp").tap();
-    assert.equal(await page.locator("#balance").textContent(), "0");
+    assert.equal(await page.locator("#balance").textContent(), "4");
     assert.deepEqual(errors, []);
     console.log("320×568 WebKit fits the controls and first lamp, and honors reduced motion");
   } finally {
@@ -421,6 +523,7 @@ try {
   browsers.push(safariEngine);
   await desktop(chrome);
   await autoAndTurbo(chrome);
+  await prestigeFlow(chrome);
   await idlePacing(chrome);
   await wakeLockLifecycle(chrome);
   await iphone(safariEngine);

@@ -2,17 +2,18 @@
 
 [简体中文](README.md) · [Play](https://stancsz.github.io/ai-muyu/)
 
-Need a breather? Tap the wooden fish for a hollow knock and **功德 +1**. It begins to glow at 12 merit and lights up with a golden seal at 36. Spend available merit on an Echo Lamp, which keeps earning while you are away.
+Need a breather? Tap the wooden fish for a hollow knock and **功德 +1**. It begins to glow at 12 merit and lights up with a golden seal at 36. Reach Cloud Sea to manually reset and raise your merit level for another round.
 
 - **Manual**. Click or tap the fish, or press Space.
 - **Auto**. Select 「AI 接着敲」 to use the tempo from your recent taps. The game has a default tempo for a fresh session.
 - **Turbo**. After the first blessing, charge 60 ordinary knocks for a three-second burst at 20 knocks per second.
-- **Upgrades**. Choose a look from the merit book, improve passive income with the Echo Lamp, or add knock bonuses with the Echo Bell.
+- **Prestige**. Each confirmed reset clears this round's score, Echo Lamp, Echo Bell and turbo charge. Lifetime merit and unlocked looks stay. Cloud Sea needs 8,800, 88,000, 880,000 and ten times more each round.
+- **Upgrades**. Buy Echo Lamp ranks for stronger offline income, or Echo Bell ranks for more merit on every knock. Both reset to rank zero and gain ten times more output each merit level.
 - **iPhone**. Select 「安装到主屏幕」 for the steps in Safari’s Share menu.
 
 Auto and turbo request to keep the screen on while the page is visible. Stopping or leaving the page releases the request. Home Screen web apps support this on iOS 18.4 and later. If your phone still locks, adjust the time under Settings → Display & Brightness → Auto-Lock. [Apple Auto-Lock guide](https://support.apple.com/guide/iphone/iph7117338a8/ios) · [WebKit Home Screen support](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/)
 
-Tempo estimation runs in your browser, which also saves your score and mute preference. The game synthesizes its sound with Web Audio. The wooden fish, mountain background and app icon were generated for this game.
+Tempo estimation runs in your browser, which also saves your progress and mute preference. Arbitrary-width merit values use decimal big integers. The game synthesizes its sound with Web Audio. The wooden fish, mountain background and app icon were generated for this game.
 
 ## Run locally
 

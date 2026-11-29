@@ -1,7 +1,8 @@
-import { createWoodAudio } from "./audio.js";
-import { createBeatLoop, createRhythm, DEFAULT_INTERVAL, TURBO_INTERVAL } from "./rhythm.js";
-import { BELL_INTERVAL, BURST_HITS, TIERS, UPGRADES, buyUpgrade, knock, restoreProgress,
-  settleIdle, spendCharge, tierAt, upgradePower } from "./idle.js";
+import { createWoodAudio } from "./audio.js?v=0.3.0";
+import { createBeatLoop, createRhythm, DEFAULT_INTERVAL, TURBO_INTERVAL } from "./rhythm.js?v=0.3.0";
+import { BURST_HITS, TIERS, UPGRADES, buyUpgrade, knock, restoreProgress,
+  canPrestige, nextCloudThreshold, prestige, scaleForLevel, scaledPower, settleIdle, spendCharge,
+  tierAt, tierThreshold, upgradeOffer } from "./idle.js?v=0.3.0";
 
 const SAVE_KEY = "ai-muyu:progress:v1";
 const WAKE_UNAVAILABLE = "系统可能会自动锁屏";
@@ -9,6 +10,8 @@ const format = new Intl.NumberFormat("zh-CN");
 
 const machine = document.querySelector(".machine");
 const merit = document.querySelector("#merit");
+const lifetimeMerit = document.querySelector("#lifetime-merit");
+const meritLevel = document.querySelector("#merit-level");
 const balance = document.querySelector("#balance");
 const wood = document.querySelector("#wood");
 const woodImage = wood.querySelector("img");
@@ -27,6 +30,11 @@ const nextLabel = document.querySelector("#next-label");
 const nextGap = document.querySelector("#next-gap");
 const nextProgress = document.querySelector("#next-progress");
 const firstLamp = document.querySelector("#first-lamp");
+const prestigeButton = document.querySelector("#prestige");
+const prestigeDialog = document.querySelector("#prestige-dialog");
+const prestigeDescription = document.querySelector("#prestige-description");
+const cancelPrestige = document.querySelector("#cancel-prestige");
+const confirmPrestige = document.querySelector("#confirm-prestige");
 const idleRate = document.querySelector("#idle-rate");
 const looks = document.querySelector("#looks");
 const offlineReport = document.querySelector("#offline-report");
@@ -60,14 +68,15 @@ let woodBounce;
 let milestoneTimeout;
 let ceremonyTimeout;
 let burstRemaining = 0;
-let renderedRank = tierAt(progress.count);
+let renderedRank = tierAt(progress.count, progress.meritLevel);
 let screenLock;
 let wakeRequestPending = false;
 
 function saveProgress(now = performance.now()) {
   lastSavedAt = now;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(progress));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(progress, (_, value) =>
+      typeof value === "bigint" ? value.toString() : value));
   } catch {
     // Keep counting in memory when storage is unavailable.
   }
@@ -112,7 +121,7 @@ const lookButtons = TIERS.map((tier, index) => {
   const caption = document.createElement("small");
   button.append(name, caption);
   button.addEventListener("click", () => {
-    if (progress.count < tier.total) return;
+    if (index > progress.unlockedLook) return;
     progress.look = index;
     renderGrowth();
     saveProgress();
@@ -122,28 +131,41 @@ const lookButtons = TIERS.map((tier, index) => {
 });
 
 function renderGrowth(playCeremony = false) {
-  const rank = tierAt(progress.count);
+  const rank = tierAt(progress.count, progress.meritLevel);
   const look = TIERS[progress.look];
   const next = TIERS[rank + 1];
   const needsFirstLamp = !progress.lamp && rank >= 2;
+  const cloudReady = canPrestige(progress);
   machine.dataset.look = look.id;
   stageRank.textContent = look.name;
-  merit.value = String(progress.count).padStart(5, "0");
-  merit.dataset.length = progress.count >= 1_000_000 ? "long" : "normal";
+  merit.value = format.format(progress.count).padStart(5, "0");
+  merit.dataset.length = progress.count.toString().length >= 7 ? "long" : "normal";
+  lifetimeMerit.textContent = `总功德 ${format.format(progress.allTime)}`;
+  meritLevel.textContent = `功德等级 ${format.format(progress.meritLevel)} · 敲击 ×${format.format(scaleForLevel(progress.meritLevel))}`;
+  const cloudTarget = format.format(nextCloudThreshold(progress.meritLevel));
   balance.textContent = format.format(progress.balance);
-  idleRate.textContent = `每秒 +${upgradePower(progress, "lamp")} 功德`;
+  idleRate.textContent = `每秒 +${format.format(scaledPower(progress, "lamp"))} 功德`;
 
   firstLamp.hidden = !needsFirstLamp;
-  firstLamp.disabled = progress.balance < UPGRADES.lamp[0].cost;
-  nextProgress.hidden = needsFirstLamp || !next;
+  firstLamp.disabled = progress.balance < upgradeOffer(progress, "lamp").cost;
+  firstLamp.textContent = `点亮余音灯 · ${format.format(upgradeOffer(progress, "lamp").cost)} 功德`;
+  prestigeButton.hidden = !cloudReady;
+  nextProgress.hidden = needsFirstLamp || !next || rank >= TIERS.length - 1;
   if (needsFirstLamp) {
     nextLabel.textContent = "下一步 · 点亮余音灯";
-    nextGap.textContent = firstLamp.disabled ? `还差 ${36 - progress.balance}` : "可点亮";
+    const lampCost = upgradeOffer(progress, "lamp").cost;
+    nextGap.textContent = firstLamp.disabled
+      ? `还差 ${format.format(lampCost - progress.balance)} · 云海 ${cloudTarget}` : `可点亮 · 云海 ${cloudTarget}`;
+  } else if (rank >= TIERS.length - 1) {
+    const threshold = nextCloudThreshold(progress.meritLevel);
+    nextLabel.textContent = `下一轮门槛 · ${format.format(threshold)}`;
+    nextGap.textContent = cloudReady ? "云海圆满 · 可手动重置" : `还差 ${format.format(threshold - progress.count)}`;
   } else if (next) {
     nextLabel.textContent = `下一阶 · ${next.name}`;
-    nextGap.textContent = `还差 ${format.format(next.total - progress.count)}`;
+    const scale = scaleForLevel(progress.meritLevel);
+    nextGap.textContent = `还差 ${format.format(tierThreshold(next.total, progress.meritLevel) - progress.count)} · 云海 ${cloudTarget}`;
     nextProgress.max = next.total - TIERS[rank].total;
-    nextProgress.value = progress.count - TIERS[rank].total;
+    nextProgress.value = Number(progress.count / scale - BigInt(TIERS[rank].total));
   } else {
     nextLabel.textContent = "功德册已集齐";
     nextGap.textContent = "";
@@ -157,22 +179,21 @@ function renderGrowth(playCeremony = false) {
 
   for (const [key, { button, detail }] of Object.entries(upgradeUi)) {
     const level = progress[key];
-    const offer = UPGRADES[key][level];
-    const power = upgradePower(progress, key);
+    const offer = upgradeOffer(progress, key);
+    const power = scaledPower(progress, key);
     detail.textContent = key === "lamp"
-      ? (level ? `${level} 级 · 每秒 +${power}，离线最多 30 分钟` : "点亮后每秒 +1，离开也照算。")
-      : (level ? `${level} 级 · 每 ${BELL_INTERVAL} 敲额外 +${power}（${progress.bellHits}/${BELL_INTERVAL}）`
-        : `每 ${BELL_INTERVAL} 下手敲或 AI 敲击多得 3 点。`);
+      ? (level ? `${level} 级 · 每秒 +${format.format(power)}，下级再 +${format.format(4n * scaleForLevel(progress.meritLevel))}，离线最多 30 分钟` : "点亮后每秒产出，离开时也照算。")
+      : (level ? `${level} 级 · 每敲额外 +${format.format(power)}，超速每半秒回响一次` : "手敲或 AI 每次都多得功德，超速每半秒回响一次。");
     button.disabled = !offer || progress.count < offer.total || progress.balance < offer.cost;
-    button.textContent = !offer ? "已满级"
-      : progress.count < offer.total ? `累计 ${format.format(offer.total)} 解锁`
-      : `${level ? "升级" : key === "lamp" ? "点亮" : "装上"} · ${format.format(offer.cost)}`;
+    button.textContent = progress.count < offer.total ? `累计 ${format.format(offer.total)} 解锁`
+      : `${level ? "升到" : key === "lamp" ? "点亮" : "装上"} ${format.format(offer.rank)} 级 · ${format.format(offer.cost)}`;
   }
 
   lookButtons.forEach(({ button, caption }, index) => {
-    button.disabled = index > rank;
+    button.disabled = index > progress.unlockedLook;
     button.setAttribute("aria-pressed", String(index === progress.look));
-    caption.textContent = button.disabled ? `累计 ${format.format(TIERS[index].total)}` : TIERS[index].note;
+    caption.textContent = button.disabled
+      ? `累计 ${format.format(tierThreshold(TIERS[index].total, progress.meritLevel))}` : TIERS[index].note;
   });
 
   if (playCeremony && rank > renderedRank) celebrate(TIERS[rank]);
@@ -184,7 +205,7 @@ function renderSound() {
   soundLabel.textContent = progress.muted ? "已静音" : "声音开";
 }
 
-function showHit(bonus) {
+function showHit(earned) {
   const reduce = reducedMotion.matches;
   if (!reduce) {
     woodBounce?.cancel();
@@ -197,10 +218,10 @@ function showHit(bonus) {
 
   const point = document.createElement("span");
   point.className = "point";
-  point.textContent = bonus ? `功德 +1 · 回响 +${bonus}` : "功德 +1";
+  point.textContent = `功德 +${format.format(earned)}`;
   const offset = reduce ? 0 : (Math.random() - 0.5) * 42;
   const visiblePoints = effects.querySelectorAll(".point");
-  if (visiblePoints.length >= 3) visiblePoints[0].remove();
+  if (visiblePoints.length >= 5) visiblePoints[0].remove();
   effects.append(point);
   const animation = point.animate(reduce ? [
     { opacity: 1 }, { opacity: 1 },
@@ -215,14 +236,15 @@ function showHit(bonus) {
 function hit(manual = false) {
   const now = performance.now();
   const isTurbo = !manual && mode === "turbo";
-  const bonus = knock(progress, isTurbo);
+  const turboBellPayout = isTurbo && burstRemaining % 10 === 0;
+  const { earned } = knock(progress, isTurbo, turboBellPayout);
   if (isTurbo) burstRemaining--;
   renderGrowth(true);
   soundscape.play(isTurbo, TIERS[progress.look].pitch);
 
-  if (!isTurbo || now - lastVisualAt >= 145) {
+  if (!isTurbo || now - lastVisualAt >= 90) {
     lastVisualAt = now;
-    showHit(bonus);
+    showHit(earned);
   }
   if (manual || now - lastSavedAt >= 500) saveProgress(now);
   if (isTurbo && burstRemaining === 0) setMode("manual");
@@ -230,7 +252,7 @@ function hit(manual = false) {
 
 function tickIdle(returning = false) {
   const amount = settleIdle(progress, Date.now());
-  if (!amount) return;
+  if (amount === 0n) return;
   renderGrowth(true);
   saveProgress();
   if (returning) {
@@ -246,8 +268,8 @@ function purchase(key) {
   if (!buyUpgrade(progress, key, Date.now())) return;
   renderGrowth(true);
   saveProgress();
-  announce(key === "lamp" ? `余音灯亮了 · 每秒 +${upgradePower(progress, key)}`
-    : `回响铃响了 · 每 ${BELL_INTERVAL} 敲额外 +${upgradePower(progress, key)}`);
+  announce(key === "lamp" ? `余音灯升到 ${progress.lamp} 级 · 每秒 +${format.format(scaledPower(progress, key))}`
+    : `回响铃升到 ${progress.bell} 级 · 每敲额外 +${format.format(scaledPower(progress, key))}`);
 }
 
 const loop = createBeatLoop(() => {
@@ -371,6 +393,19 @@ wood.addEventListener("click", manualHit);
 auto.addEventListener("click", () => selectMode("auto"));
 turbo.addEventListener("click", () => selectMode("turbo"));
 firstLamp.addEventListener("click", () => purchase("lamp"));
+prestigeButton.addEventListener("click", () => {
+  if (!canPrestige(progress)) return;
+  prestigeDescription.textContent = `重置本轮功德、余音灯、回响铃和蓄能，升到功德等级 ${format.format(progress.meritLevel + 1n)}。总功德、已解锁与当前外观会保留。`;
+  prestigeDialog.showModal();
+});
+cancelPrestige.addEventListener("click", () => prestigeDialog.close("cancel"));
+confirmPrestige.addEventListener("click", () => {
+  if (!prestige(progress, Date.now())) return;
+  prestigeDialog.close("prestige");
+  renderGrowth();
+  saveProgress();
+  announce(`功德等级 ${format.format(progress.meritLevel)} · 新一轮开始`);
+});
 for (const [key, { button }] of Object.entries(upgradeUi)) {
   button.addEventListener("click", () => purchase(key));
 }

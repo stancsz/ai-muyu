@@ -10,10 +10,10 @@
   <link rel="icon" href="./assets/fish-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./app.webmanifest">
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./idle.css">
+  <link rel="stylesheet" href="./style.css?v=0.3.0">
+  <link rel="stylesheet" href="./idle.css?v=0.3.0">
   <title>一敲就灵 · AI 木鱼</title>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=0.3.0"></script>
 </head>
 <body>
   <div class="shell">
@@ -56,9 +56,11 @@
 
         <div class="panel">
           <div class="display">
-            <p id="merit-label">累计功德</p>
+            <p id="merit-label">本轮功德</p>
             <p class="balance">可用 <b id="balance">0</b></p>
             <output id="merit" aria-labelledby="merit-label" aria-live="off">00000</output>
+            <div class="merit-meta"><p class="merit-level" id="merit-level">功德等级 1 · 敲击 ×1</p>
+              <p class="lifetime-merit" id="lifetime-merit">总功德 0</p></div>
           </div>
           <div class="next-reward">
             <div class="next-reward-line">
@@ -67,6 +69,7 @@
             </div>
             <progress id="next-progress" aria-label="下一阶进度" value="0" max="12"></progress>
             <button class="first-lamp" id="first-lamp" type="button" hidden>点亮余音灯 · 36 功德</button>
+            <button class="first-lamp prestige-button" id="prestige" type="button" hidden>手动重置 · 升级功德等级</button>
           </div>
           <div class="modes">
             <button id="auto" class="mode-button auto-button" type="button" aria-pressed="false" aria-describedby="auto-detail">
@@ -103,7 +106,7 @@
           </article>
           <article class="upgrade-card">
             <div class="upgrade-icon bell-icon" aria-hidden="true"></div>
-            <div class="upgrade-copy"><h3>回响铃</h3><p id="bell-detail">青玉解锁，普通敲击可叠加奖励。</p></div>
+            <div class="upgrade-copy"><h3>回响铃</h3><p id="bell-detail">青玉解锁，每次敲击都多得功德。</p></div>
             <button id="buy-bell" class="upgrade-buy" type="button" disabled>累计 120 解锁</button>
           </article>
         </div>
@@ -122,6 +125,15 @@
       <a href="https://github.com/stancsz/ai-muyu/issues">反馈</a>
     </footer>
   </div>
+
+  <dialog class="install-dialog prestige-dialog" id="prestige-dialog" aria-labelledby="prestige-title">
+    <h2 id="prestige-title">确认手动重置</h2>
+    <p id="prestige-description"></p>
+    <div class="prestige-actions">
+      <button type="button" class="dialog-close" id="cancel-prestige">再等等</button>
+      <button type="button" class="dialog-close" id="confirm-prestige">确认重置</button>
+    </div>
+  </dialog>
 
   <dialog class="install-dialog" id="install-dialog" aria-labelledby="install-title">
     <form method="dialog">

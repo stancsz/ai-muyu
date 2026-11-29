@@ -60,7 +60,7 @@ export function createWoodAudio(initiallyMuted) {
     const volume = context.createGain();
     voice.buffer = impulse;
     voice.playbackRate.value = pitch * (0.96 + Math.random() * 0.08);
-    volume.gain.value = turbo ? 0.23 : 0.85;
+    volume.gain.value = turbo ? 0.4 : 0.85;
     voice.connect(volume).connect(master);
     voice.onended = () => {
       voice.disconnect();
