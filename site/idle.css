@@ -196,6 +196,38 @@
 .upgrade-copy p { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .upgrade-buy:disabled { background: #eacdaa; border-color: #9d6b4b75; color: #624230; cursor: default; }
 .look-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(103px, 1fr)); gap: 8px; }
+.auto-buy-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px solid #8b533c55;
+  border-radius: 12px;
+  background: #f8e8c9;
+  color: #4b2a1e;
+}
+.auto-buy-panel[hidden] { display: none; }
+.auto-buy-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auto-buy-heading h3 { margin: 0 0 3px; font-size: 15px; }
+.auto-buy-heading p, .auto-buy-reserve-help, .auto-buy-status { color: #73533e; font-size: 12px; line-height: 1.5; }
+.auto-buy-toggle { display: flex; align-items: center; gap: 7px; min-height: 44px; white-space: nowrap; font-size: 13px; font-weight: 750; }
+.auto-buy-toggle input { width: 20px; height: 20px; accent-color: #87402d; }
+.auto-buy-options { display: grid; grid-template-columns: auto minmax(100px, 1fr) auto minmax(100px, 1fr); align-items: center; gap: 8px; }
+.auto-buy-options label { font-size: 12px; font-weight: 700; }
+.auto-buy-options select, .auto-buy-options input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #a67855;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #3c2118;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.auto-buy-options input { text-align: right; }
+.auto-buy-status:empty { display: none; }
 .look-button {
   display: grid;
   justify-items: start;
@@ -222,6 +254,7 @@
   .milestone { bottom: 45px; }
   .upgrade-grid { grid-template-columns: minmax(0, 1fr); }
   .upgrade-card { padding: 9px; }
+  .auto-buy-options { grid-template-columns: auto minmax(0, 1fr); }
 }
 @media (max-width: 374px) {
   .next-reward-line { font-size: 11px; }

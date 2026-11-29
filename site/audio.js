@@ -55,7 +55,15 @@ export function createWoodAudio(initiallyMuted) {
   }
 
   function play(turbo, pitch = 1) {
-    if (muted || !context || (context.state !== "running" && !resumePending)) return;
+    if (muted || !context) return;
+    if (context.state !== "running") {
+      const suspendedContext = context;
+      unlock();
+      suspendedContext.resume().then(() => {
+        if (context === suspendedContext && !muted && suspendedContext.state === "running") play(turbo, pitch);
+      }).catch(() => {});
+      return;
+    }
     const voice = context.createBufferSource();
     const volume = context.createGain();
     voice.buffer = impulse;

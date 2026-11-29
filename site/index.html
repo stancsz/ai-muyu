@@ -10,10 +10,10 @@
   <link rel="icon" href="./assets/fish-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./app.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=0.3.0">
-  <link rel="stylesheet" href="./idle.css?v=0.3.0">
+  <link rel="stylesheet" href="./style.css?v=0.4.0">
+  <link rel="stylesheet" href="./idle.css?v=0.4.0">
   <title>一敲就灵 · AI 木鱼</title>
-  <script type="module" src="./app.js?v=0.3.0"></script>
+  <script type="module" src="./app.js?v=0.4.0"></script>
 </head>
 <body>
   <div class="shell">
@@ -109,6 +109,26 @@
             <div class="upgrade-copy"><h3>回响铃</h3><p id="bell-detail">青玉解锁，每次敲击都多得功德。</p></div>
             <button id="buy-bell" class="upgrade-buy" type="button" disabled>累计 120 解锁</button>
           </article>
+        </div>
+        <div class="auto-buy-panel" id="auto-buy-panel" hidden>
+          <div class="auto-buy-heading">
+            <div><h3>自动购级</h3><p id="auto-buy-help">功德等级 3 解锁。开启后按目标逐级购买，并保留你设定的功德。</p></div>
+            <label class="auto-buy-toggle" for="auto-buy-enabled">
+              <input id="auto-buy-enabled" type="checkbox">
+              <span>本轮开启</span>
+            </label>
+          </div>
+          <div class="auto-buy-options">
+            <label for="auto-buy-target">自动购买</label>
+            <select id="auto-buy-target">
+              <option value="lamp">余音灯</option>
+              <option value="bell">回响铃</option>
+            </select>
+            <label for="auto-buy-reserve">保留功德</label>
+            <input id="auto-buy-reserve" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="0" aria-describedby="auto-buy-reserve-help">
+          </div>
+          <p class="auto-buy-reserve-help" id="auto-buy-reserve-help">余额扣除本级价格后，至少留下这笔功德。升功德等级时保留额同步 ×10。</p>
+          <p class="auto-buy-status" id="auto-buy-status" role="status" aria-live="polite"></p>
         </div>
       </section>
       <section class="book" aria-labelledby="book-title">

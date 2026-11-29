@@ -153,6 +153,14 @@ async function autoAndTurbo(browser) {
       };
       window.audioStarts = () => starts;
       window.audioGains = () => gains;
+      window.audioContext = () => globalThis.__muyuAudioContext;
+      const Audio = AudioContext;
+      globalThis.AudioContext = class extends Audio {
+        constructor(...args) {
+          super(...args);
+          globalThis.__muyuAudioContext = this;
+        }
+      };
     });
     const epoch = new Date("2026-01-01T00:00:00.000Z");
     await page.clock.install({ time: epoch });
@@ -190,9 +198,15 @@ async function autoAndTurbo(browser) {
       for (let index = 0; index < needed; index++) button.click();
     });
     assert.ok(await page.locator("#turbo").isEnabled());
+    for (let tap = 0; tap < 4; tap++) {
+      await page.clock.runFor(800);
+      await press(page, "wood");
+    }
     const start = await count(page);
     const soundsBeforeTurbo = await page.evaluate(() => window.audioStarts());
     const gainsBeforeTurbo = await page.evaluate(() => window.audioGains().length);
+    await press(page, "auto");
+    assert.equal(await page.locator("#auto").getAttribute("aria-pressed"), "true");
     await press(page, "turbo");
     await page.clock.runFor(2_999);
     assert.equal(await count(page), start + 59);
@@ -206,16 +220,28 @@ async function autoAndTurbo(browser) {
     assert.ok(turboGains.every((gain) => Math.abs(gain - 0.4) < 1e-6), "turbo sound should use the stronger gain");
     assert.equal(await page.locator("#turbo").getAttribute("aria-pressed"), "false");
     assert.ok(await page.locator("#turbo").isDisabled());
+    assert.equal(await page.locator("#auto").getAttribute("aria-pressed"), "true", "AI should resume automatically after turbo");
+    assert.equal(await page.locator(".machine").getAttribute("data-mode"), "auto");
+    assert.equal(await page.locator("#mode-status").textContent(), "AI 自动敲");
+    assert.match(await page.locator("#mode-note").textContent(), /你的节奏.*800/, "AI should restore the learned tempo");
     assert.equal(await page.locator(".machine").getAttribute("data-look"), "jade");
-    await press(page, "auto");
     const soundsBeforeAuto = await page.evaluate(() => window.audioStarts());
-    await page.clock.runFor(650);
+    await page.evaluate(() => window.audioContext().suspend());
+    await page.waitForFunction(() => window.audioContext()?.state === "suspended");
+    await page.clock.runFor(800);
     assert.equal(await count(page), start + 61, "AI should continue awarding hits after turbo");
+    await page.waitForFunction(() => window.audioContext()?.state === "running");
     assert.equal(await page.evaluate(() => window.audioStarts()), soundsBeforeAuto + 1,
-      "AI should keep playing hit audio after turbo");
+      "the first resumed AI knock should play once after waking suspended audio");
     assert.ok(Math.abs((await page.evaluate(() => window.audioGains())).at(-1) - 0.85) < 1e-6,
       "AI should restore the regular knock gain after turbo");
     assert.ok(await page.locator(".point").count() > 0, "AI should keep showing hit effects after turbo");
+    await page.clock.runFor(800);
+    assert.equal(await count(page), start + 62, "AI should keep ticking after audio context suspension");
+    assert.equal(await page.evaluate(() => window.audioStarts()), soundsBeforeAuto + 2,
+      "AI should keep sounding on following beats after audio recovery");
+    assert.equal(await page.locator("#auto").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".machine").getAttribute("data-mode"), "auto");
     await press(page, "auto");
 
     await page.evaluate(() => {
@@ -223,10 +249,10 @@ async function autoAndTurbo(browser) {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await page.clock.runFor(5_000);
-    assert.equal(await count(page), start + 61);
+    assert.equal(await count(page), start + 62);
     assert.equal(await page.locator(".machine").getAttribute("data-mode"), "manual");
     await page.reload();
-    assert.equal(await count(page), start + 61);
+    assert.equal(await count(page), start + 62);
     assert.deepEqual(errors, []);
     console.log("650 ms default, 400 and 800 ms learned beats, charged 60-hit burst, jade unlock and background pause passed");
   } finally {
@@ -259,7 +285,7 @@ async function prestigeFlow(browser) {
     await page.locator("#prestige").click();
     await page.getByRole("button", { name: "确认重置" }).click();
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")));
-    assert.equal(saved.version, 3);
+    assert.equal(saved.version, 4);
     assert.equal(saved.meritLevel, "2");
     assert.equal(saved.count, "0");
     assert.equal(saved.balance, "0");
@@ -271,6 +297,7 @@ async function prestigeFlow(browser) {
     assert.equal(saved.unlockedLook, 6);
     assert.equal(saved.look, 6);
     assert.equal(await page.locator("#merit-level").textContent(), "功德等级 2 · 敲击 ×10");
+    assert.equal(await page.locator("#auto-buy-panel").isVisible(), false, "automation unlocks only at merit level 3");
     assert.match(await page.locator("#next-gap").textContent(), /云海 88,000/);
     assert.equal(await page.locator(".machine").getAttribute("data-look"), "cloud");
     await page.locator('[data-look="jade"]').click();
@@ -286,19 +313,82 @@ async function prestigeFlow(browser) {
     await page.locator("#first-lamp").click();
     assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")).lamp)), 1);
     await page.clock.runFor(1_000);
-    assert.equal(await count(page), 400, "level 2 lamp should produce forty points per second");
-    assert.equal(await page.locator("#idle-rate").textContent(), "每秒 +40 功德");
+    assert.equal(await count(page), 408, "level 2 lamp should produce forty-eight points per second");
+    assert.equal(await page.locator("#idle-rate").textContent(), "每秒 +48 功德");
     await page.locator("#wood").evaluate((button) => {
       for (let tap = 0; tap < 80; tap++) button.click();
     });
-    assert.equal(await count(page), 1_200);
+    assert.equal(await count(page), 1_208);
     await page.locator("#buy-bell").click();
     assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")).bell)), 1);
     await page.locator("#wood").click();
-    assert.equal(await count(page), 1_230, "level 2 bell should add twenty points to a tap");
-    assert.equal(await page.locator(".point").last().textContent(), "功德 +30");
+    assert.equal(await count(page), 1_242, "level 2 bell should add twenty-four points to a tap");
+    assert.equal(await page.locator(".point").last().textContent(), "功德 +34");
     assert.deepEqual(errors, []);
-  console.log("Manual prestige cancel/confirm, v2 migration, retained cloud look, reset upgrades, level 2 ×10 and 88,000 target passed");
+  console.log("Manual prestige cancel/confirm, v2 migration, retained cloud look, reset upgrades, level 2 mastery and 88,000 target passed");
+  } finally {
+    await page.close();
+  }
+}
+
+async function autoBuyFlow(browser) {
+  const page = await browser.newPage({
+    ...devices["iPhone 13"],
+    viewport: { width: 320, height: 568 },
+    reducedMotion: "reduce",
+  });
+  try {
+    const errors = watchErrors(page);
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00.000Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:10.000Z"));
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ai-muyu:progress:v1")) {
+        localStorage.setItem("ai-muyu:progress:v1", JSON.stringify({
+          version: 4, meritLevel: "3", count: "12000", balance: "3499", allTime: "12000",
+          autoBuyEnabled: true, autoBuyTarget: "bell", autoBuyReserve: "300", at: Date.now(),
+        }));
+      }
+    });
+    await page.goto(baseURL);
+    assert.ok(await page.locator("#auto-buy-panel").isVisible());
+    assert.equal(await page.locator("#auto-buy-enabled").isChecked(), true);
+    assert.equal(await page.locator("#auto-buy-target").inputValue(), "bell");
+    let saved = await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")));
+    assert.equal(saved.bell, 0, "one point below price plus reserve cannot buy");
+    await page.locator("#auto-buy-reserve").fill("299");
+    await page.locator("#auto-buy-reserve").press("Tab");
+    saved = await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")));
+    assert.equal(saved.bell, 1, "meeting price plus reserve buys exactly one selected rank");
+    assert.equal(saved.balance, "299");
+    assert.equal(saved.lamp, 0);
+    assert.equal(saved.autoBuyReserve, "299");
+    assert.match(await page.locator("#auto-buy-status").textContent(), /自动买入回响铃 1 级/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screenshot(page, "auto-buy-compact-phone");
+
+    await page.reload();
+    assert.equal(await page.locator("#auto-buy-enabled").isChecked(), true);
+    assert.equal(await page.locator("#auto-buy-target").inputValue(), "bell");
+    assert.equal(await page.locator("#auto-buy-reserve").inputValue(), "299");
+
+    await page.evaluate(() => {
+      const savedState = JSON.parse(localStorage.getItem("ai-muyu:progress:v1"));
+      Object.assign(savedState, { count: "880000", balance: "0", allTime: "880000", at: Date.now() });
+      const newValue = JSON.stringify(savedState);
+      localStorage.setItem("ai-muyu:progress:v1", newValue);
+      window.dispatchEvent(new StorageEvent("storage", { key: "ai-muyu:progress:v1", newValue }));
+    });
+    assert.ok(await page.locator("#prestige").isVisible());
+    await page.locator("#prestige").click();
+    await page.getByRole("button", { name: "确认重置" }).click();
+    saved = await page.evaluate(() => JSON.parse(localStorage.getItem("ai-muyu:progress:v1")));
+    assert.equal(saved.meritLevel, "4");
+    assert.equal(saved.autoBuyEnabled, false);
+    assert.equal(saved.autoBuyTarget, "bell");
+    assert.equal(saved.autoBuyReserve, "2990");
+    assert.equal(saved.count, "0");
+    assert.deepEqual(errors, []);
+    console.log("Merit level 3 auto-buy, exact reserve, reload persistence, compact phone and prestige reset passed");
   } finally {
     await page.close();
   }
@@ -524,6 +614,7 @@ try {
   await desktop(chrome);
   await autoAndTurbo(chrome);
   await prestigeFlow(chrome);
+  await autoBuyFlow(chrome);
   await idlePacing(chrome);
   await wakeLockLifecycle(chrome);
   await iphone(safariEngine);

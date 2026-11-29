@@ -1,8 +1,8 @@
-import { createWoodAudio } from "./audio.js?v=0.3.0";
-import { createBeatLoop, createRhythm, DEFAULT_INTERVAL, TURBO_INTERVAL } from "./rhythm.js?v=0.3.0";
-import { BURST_HITS, TIERS, UPGRADES, buyUpgrade, knock, restoreProgress,
+import { createWoodAudio } from "./audio.js?v=0.4.0";
+import { createBeatLoop, createRhythm, DEFAULT_INTERVAL, TURBO_INTERVAL } from "./rhythm.js?v=0.4.0";
+import { AUTO_BUY_UNLOCK_LEVEL, BURST_HITS, TIERS, UPGRADES, autoBuyUpgrade, buyUpgrade, knock, restoreProgress,
   canPrestige, nextCloudThreshold, prestige, scaleForLevel, scaledPower, settleIdle, spendCharge,
-  tierAt, tierThreshold, upgradeOffer } from "./idle.js?v=0.3.0";
+  tierAt, tierThreshold, upgradeOffer, upgradeScaleForLevel } from "./idle.js?v=0.4.0";
 
 const SAVE_KEY = "ai-muyu:progress:v1";
 const WAKE_UNAVAILABLE = "系统可能会自动锁屏";
@@ -43,6 +43,12 @@ const upgradeUi = Object.fromEntries(Object.keys(UPGRADES).map((key) => [key, {
   button: document.querySelector(`#buy-${key}`),
   detail: document.querySelector(`#${key}-detail`),
 }]));
+const autoBuyPanel = document.querySelector("#auto-buy-panel");
+const autoBuyEnabled = document.querySelector("#auto-buy-enabled");
+const autoBuyTarget = document.querySelector("#auto-buy-target");
+const autoBuyReserve = document.querySelector("#auto-buy-reserve");
+const autoBuyStatus = document.querySelector("#auto-buy-status");
+let editingAutoBuyReserve = false;
 const install = document.querySelector("#install");
 const installDialog = document.querySelector("#install-dialog");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -71,6 +77,7 @@ let burstRemaining = 0;
 let renderedRank = tierAt(progress.count, progress.meritLevel);
 let screenLock;
 let wakeRequestPending = false;
+let turboResumeMode = "manual";
 
 function saveProgress(now = performance.now()) {
   lastSavedAt = now;
@@ -182,12 +189,19 @@ function renderGrowth(playCeremony = false) {
     const offer = upgradeOffer(progress, key);
     const power = scaledPower(progress, key);
     detail.textContent = key === "lamp"
-      ? (level ? `${level} 级 · 每秒 +${format.format(power)}，下级再 +${format.format(4n * scaleForLevel(progress.meritLevel))}，离线最多 30 分钟` : "点亮后每秒产出，离开时也照算。")
+      ? (level ? `${level} 级 · 每秒 +${format.format(power)}，下级再 +${format.format(4n * upgradeScaleForLevel(progress.meritLevel))}，离线最多 30 分钟` : "点亮后每秒产出，离开时也照算。")
       : (level ? `${level} 级 · 每敲额外 +${format.format(power)}，超速每半秒回响一次` : "手敲或 AI 每次都多得功德，超速每半秒回响一次。");
     button.disabled = !offer || progress.count < offer.total || progress.balance < offer.cost;
     button.textContent = progress.count < offer.total ? `累计 ${format.format(offer.total)} 解锁`
       : `${level ? "升到" : key === "lamp" ? "点亮" : "装上"} ${format.format(offer.rank)} 级 · ${format.format(offer.cost)}`;
   }
+
+  const autoBuyUnlocked = progress.meritLevel >= AUTO_BUY_UNLOCK_LEVEL;
+  autoBuyPanel.hidden = !autoBuyUnlocked;
+  autoBuyEnabled.checked = progress.autoBuyEnabled;
+  autoBuyEnabled.disabled = !autoBuyUnlocked;
+  if (document.activeElement !== autoBuyTarget) autoBuyTarget.value = progress.autoBuyTarget;
+  if (!editingAutoBuyReserve) autoBuyReserve.value = progress.autoBuyReserve.toString();
 
   lookButtons.forEach(({ button, caption }, index) => {
     button.disabled = index > progress.unlockedLook;
@@ -238,6 +252,7 @@ function hit(manual = false) {
   const isTurbo = !manual && mode === "turbo";
   const turboBellPayout = isTurbo && burstRemaining % 10 === 0;
   const { earned } = knock(progress, isTurbo, turboBellPayout);
+  const bought = autoBuyUpgrade(progress);
   if (isTurbo) burstRemaining--;
   renderGrowth(true);
   soundscape.play(isTurbo, TIERS[progress.look].pitch);
@@ -246,16 +261,23 @@ function hit(manual = false) {
     lastVisualAt = now;
     showHit(earned);
   }
-  if (manual || now - lastSavedAt >= 500) saveProgress(now);
-  if (isTurbo && burstRemaining === 0) setMode("manual");
+  if (bought) autoBuyStatus.textContent = `自动买入${bought.key === "lamp" ? "余音灯" : "回响铃"} ${bought.rank} 级 · 保留 ${format.format(progress.autoBuyReserve)}`;
+  if (manual || bought || now - lastSavedAt >= 500) saveProgress(now);
+  if (isTurbo && burstRemaining === 0) {
+    const resumeMode = turboResumeMode;
+    turboResumeMode = "manual";
+    setMode(resumeMode);
+  }
 }
 
-function tickIdle(returning = false) {
+function tickIdle(returning = false, allowAutoBuy = true) {
   const amount = settleIdle(progress, Date.now());
-  if (amount === 0n) return;
+  const bought = allowAutoBuy ? autoBuyUpgrade(progress) : undefined;
+  if (amount === 0n && !bought && !returning && performance.now() - lastSavedAt < 500) return;
   renderGrowth(true);
   saveProgress();
-  if (returning) {
+  if (bought) autoBuyStatus.textContent = `自动买入${bought.key === "lamp" ? "余音灯" : "回响铃"} ${bought.rank} 级 · 保留 ${format.format(progress.autoBuyReserve)}`;
+  if (returning && amount > 0n) {
     const report = `离线收益 +${format.format(amount)}`;
     offlineTitle.textContent = report;
     offlineReport.hidden = false;
@@ -264,7 +286,7 @@ function tickIdle(returning = false) {
 }
 
 function purchase(key) {
-  tickIdle();
+  tickIdle(false, false);
   if (!buyUpgrade(progress, key, Date.now())) return;
   renderGrowth(true);
   saveProgress();
@@ -336,7 +358,12 @@ async function syncScreenLock() {
 }
 
 function setMode(next) {
-  if (next === "turbo" && !spendCharge(progress)) return;
+  if (next === "turbo") {
+    if (!spendCharge(progress)) return;
+    turboResumeMode = mode === "auto" ? "auto" : "manual";
+  } else if (mode === "turbo") {
+    turboResumeMode = "manual";
+  }
   loop.stop();
   mode = next;
   burstRemaining = next === "turbo" ? BURST_HITS : 0;
@@ -345,12 +372,14 @@ function setMode(next) {
   turbo.setAttribute("aria-pressed", String(next === "turbo"));
 
   if (next === "auto") {
+    soundscape.unlock();
     const learned = rhythm.learnedInterval();
     const interval = learned ?? DEFAULT_INTERVAL;
     modeStatus.textContent = "AI 自动敲";
     modeNote.textContent = `${learned === null ? "默认节奏" : "你的节奏"} · 每 ${interval} 毫秒一敲`;
     loop.start(interval);
   } else if (next === "turbo") {
+    soundscape.unlock();
     modeStatus.textContent = "超速敲击中";
     modeNote.textContent = "爆发 3 秒，再按一次停止。";
     loop.start(TURBO_INTERVAL);
@@ -365,7 +394,6 @@ function setMode(next) {
 }
 
 function selectMode(next) {
-  soundscape.unlock();
   setMode(mode === next ? "manual" : next);
 }
 
@@ -404,11 +432,49 @@ confirmPrestige.addEventListener("click", () => {
   prestigeDialog.close("prestige");
   renderGrowth();
   saveProgress();
+  autoBuyStatus.textContent = `新一轮已开始，自动购买已关闭；保留额调整为 ${format.format(progress.autoBuyReserve)}`;
   announce(`功德等级 ${format.format(progress.meritLevel)} · 新一轮开始`);
 });
 for (const [key, { button }] of Object.entries(upgradeUi)) {
   button.addEventListener("click", () => purchase(key));
 }
+autoBuyEnabled.addEventListener("change", () => {
+  tickIdle(false, false);
+  progress.autoBuyEnabled = autoBuyEnabled.checked && progress.meritLevel >= AUTO_BUY_UNLOCK_LEVEL;
+  const bought = progress.autoBuyEnabled ? autoBuyUpgrade(progress) : undefined;
+  autoBuyStatus.textContent = bought
+    ? `自动买入${bought.key === "lamp" ? "余音灯" : "回响铃"} ${bought.rank} 级 · 保留 ${format.format(progress.autoBuyReserve)}`
+    : progress.autoBuyEnabled ? "自动购买已开启，余额达到条件后逐级购买。" : "本轮自动购买已关闭。";
+  renderGrowth();
+  saveProgress();
+});
+autoBuyTarget.addEventListener("change", () => {
+  progress.autoBuyTarget = autoBuyTarget.value === "bell" ? "bell" : "lamp";
+  const bought = progress.autoBuyEnabled ? autoBuyUpgrade(progress) : undefined;
+  autoBuyStatus.textContent = bought
+    ? `自动买入${bought.key === "lamp" ? "余音灯" : "回响铃"} ${bought.rank} 级 · 保留 ${format.format(progress.autoBuyReserve)}`
+    : `自动购买目标：${progress.autoBuyTarget === "lamp" ? "余音灯" : "回响铃"}。`;
+  renderGrowth();
+  saveProgress();
+});
+autoBuyReserve.addEventListener("input", () => {
+  const digits = autoBuyReserve.value.replace(/\D/g, "");
+  if (digits !== autoBuyReserve.value) autoBuyReserve.value = digits;
+});
+autoBuyReserve.addEventListener("focus", () => { editingAutoBuyReserve = true; });
+autoBuyReserve.addEventListener("blur", () => {
+  editingAutoBuyReserve = false;
+  renderGrowth();
+});
+autoBuyReserve.addEventListener("change", () => {
+  progress.autoBuyReserve = autoBuyReserve.value ? BigInt(autoBuyReserve.value) : 0n;
+  const bought = progress.autoBuyEnabled ? autoBuyUpgrade(progress) : undefined;
+  autoBuyStatus.textContent = bought
+    ? `自动买入${bought.key === "lamp" ? "余音灯" : "回响铃"} ${bought.rank} 级 · 保留 ${format.format(progress.autoBuyReserve)}`
+    : `余额扣除价格后至少保留 ${format.format(progress.autoBuyReserve)} 功德。`;
+  renderGrowth();
+  saveProgress();
+});
 document.querySelector("#dismiss-offline").addEventListener("click", () => { offlineReport.hidden = true; });
 sound.addEventListener("click", () => {
   progress.muted = !progress.muted;

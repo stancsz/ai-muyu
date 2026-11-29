@@ -1,6 +1,7 @@
 export const BURST_HITS = 60;
 export const OFFLINE_CAP_MS = 30 * 60 * 1_000;
 export const CLOUD_THRESHOLD = 8_800n;
+export const AUTO_BUY_UNLOCK_LEVEL = 3n;
 
 export const TIERS = [
   { total: 0, id: "wood", name: "素木", note: "木纹本色", pitch: 1 },
@@ -38,6 +39,12 @@ export function scaleForLevel(level) {
   return 10n ** (asBigInt(level, BIGINT_ONE) - BIGINT_ONE);
 }
 
+export function upgradeScaleForLevel(level) {
+  const exponent = asBigInt(level, BIGINT_ONE) - BIGINT_ONE;
+  const scale = 10n ** exponent;
+  return (7n * scale - 2n * (5n ** exponent)) / 5n;
+}
+
 export function nextCloudThreshold(level) {
   return CLOUD_THRESHOLD * scaleForLevel(level);
 }
@@ -63,19 +70,19 @@ function integer(value, max = Number.MAX_SAFE_INTEGER) {
 }
 
 export function restoreProgress(value, now) {
-  const modern = value?.version === 2 || value?.version === 3;
+  const modern = value?.version === 2 || value?.version === 3 || value?.version === 4;
   const count = asBigInt(value?.count);
-  const meritLevel = value?.version === 3 ? (asBigInt(value.meritLevel, BIGINT_ONE) || BIGINT_ONE) : BIGINT_ONE;
+  const meritLevel = value?.version >= 3 ? (asBigInt(value.meritLevel, BIGINT_ONE) || BIGINT_ONE) : BIGINT_ONE;
   const maxTier = tierAt(count, meritLevel);
   const unlockedLook = modern
     ? Math.max(maxTier, Math.min(TIERS.length - 1, integer(value.unlockedLook, TIERS.length - 1)))
     : maxTier;
   const savedLook = modern && Number.isInteger(value.look) && value.look >= 0 ? integer(value.look, maxTier) : maxTier;
   return {
-    version: 3,
+    version: 4,
     count,
     balance: modern ? asBigInt(value.balance, count) : count,
-    allTime: value?.version === 3 ? asBigInt(value.allTime, count) : count,
+    allTime: value?.version >= 3 ? asBigInt(value.allTime, count) : count,
     meritLevel,
     muted: value?.muted === true,
     lamp: modern ? integer(value.lamp) : 0,
@@ -85,6 +92,9 @@ export function restoreProgress(value, now) {
     unlockedLook,
     at: modern && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : now,
     carry: modern ? integer(value.carry, 999) : 0,
+    autoBuyEnabled: value?.version === 4 && value.autoBuyEnabled === true && meritLevel >= AUTO_BUY_UNLOCK_LEVEL,
+    autoBuyTarget: value?.version === 4 && Object.hasOwn(UPGRADES, value.autoBuyTarget) ? value.autoBuyTarget : "lamp",
+    autoBuyReserve: value?.version === 4 ? asBigInt(value.autoBuyReserve) : BIGINT_ZERO,
   };
 }
 
@@ -109,7 +119,7 @@ export function upgradePower(state, key) {
 }
 
 export function scaledPower(state, key) {
-  return upgradePower(state, key) * scaleForLevel(state.meritLevel);
+  return upgradePower(state, key) * upgradeScaleForLevel(state.meritLevel);
 }
 
 export function settleIdle(state, now, limit = OFFLINE_CAP_MS) {
@@ -150,8 +160,20 @@ export function prestige(state, now) {
   state.bell = 0;
   state.charge = 0;
   state.carry = 0;
+  state.autoBuyEnabled = false;
+  state.autoBuyReserve *= 10n;
   state.at = now;
   return true;
+}
+
+export function autoBuyUpgrade(state) {
+  if (!state.autoBuyEnabled || state.meritLevel < AUTO_BUY_UNLOCK_LEVEL) return undefined;
+  const key = state.autoBuyTarget;
+  const offer = upgradeOffer(state, key);
+  if (!offer || state.count < offer.total || state.balance < offer.cost + state.autoBuyReserve) return undefined;
+  state.balance -= offer.cost;
+  state[key]++;
+  return { key, cost: offer.cost, rank: state[key] };
 }
 
 export function buyUpgrade(state, key, now) {
